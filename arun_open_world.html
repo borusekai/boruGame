@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#07131b" />
+  <title>อรุณ — Open World 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@300;400;500;600;700&family=Chonburi&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#07131b; font-family:'Anuphan',sans-serif; }
+    canvas { display:block; touch-action:none; }
+    .glass { background:rgba(7,19,27,.62); border:1px solid rgba(255,255,255,.13); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
+    .display { font-family:'Chonburi',serif; }
+    .prompt { font-family:'Prompt',sans-serif; }
+    .hud-btn { border:1px solid rgba(255,255,255,.17); background:rgba(255,255,255,.08); transition:.2s; }
+    .hud-btn:hover,.hud-btn:focus-visible { background:rgba(255,255,255,.17); outline:none; }
+    .hud-btn.active { background:rgba(125,211,192,.2); border-color:rgba(125,211,192,.7); }
+    #loading { transition:opacity .5s ease; }
+    #joystick { touch-action:none; }
+    .dot { box-shadow:0 0 24px rgba(125,211,192,.8); }
+    @media (max-width:640px) {
+      .desktop-only { display:none !important; }
+      #topbar { top:10px; left:10px; right:10px; }
+      #intro { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game" class="absolute inset-0"></div>
+
+  <div id="topbar" class="absolute top-5 left-5 right-5 flex items-start justify-between pointer-events-none">
+    <div class="glass rounded-2xl px-4 py-3 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-300 dot"></span>
+        <span class="text-[10px] tracking-[.28em] text-emerald-100/70 prompt">OPEN WORLD / 001</span>
+      </div>
+      <div class="display text-2xl text-white mt-1">อรุณ <span class="text-sm font-normal text-white/55">— ARUN</span></div>
+    </div>
+    <div class="glass rounded-2xl px-4 py-3 text-right pointer-events-auto">
+      <div class="text-[10px] tracking-[.2em] text-white/50 prompt">WORLD STATUS</div>
+      <div class="flex items-center gap-2 justify-end mt-1 text-sm"><span id="weatherIcon">☀</span><span id="weatherText">อากาศแจ่มใส</span></div>
+      <div class="text-xs text-white/55 mt-1"><span id="clock">08:30</span> น. <span class="mx-1">·</span> <span id="coords">X 0 / Z 0</span></div>
+    </div>
+  </div>
+
+  <div id="intro" class="absolute left-6 bottom-7 glass rounded-2xl p-4 max-w-xs pointer-events-none">
+    <div class="text-[10px] tracking-[.25em] text-emerald-200/70 prompt mb-2">A QUIET PLACE TO EXPLORE</div>
+    <div class="text-white text-sm leading-6">ออกเดินทางสำรวจหุบเขา ป่าไม้ และทะเลสาบ<br><span class="text-white/50 text-xs">โลกใบนี้สร้างขึ้นจากพื้นผิวและภูมิประเทศแบบ Procedural</span></div>
+  </div>
+
+  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-40">
+    <div class="w-1 h-1 rounded-full bg-white"></div>
+  </div>
+
+  <div class="absolute right-5 top-1/2 -translate-y-1/2 flex flex-col gap-2 desktop-only">
+    <button id="sunBtn" class="hud-btn glass rounded-xl w-11 h-11 text-lg" title="สลับกลางวัน/กลางคืน">☼</button>
+    <button id="mapBtn" class="hud-btn glass rounded-xl w-11 h-11 text-lg" title="แสดงแผนที่">⌖</button>
+    <button id="soundBtn" class="hud-btn glass rounded-xl w-11 h-11 text-lg" title="เสียงบรรยากาศ">♫</button>
+  </div>
+
+  <div id="mapPanel" class="hidden absolute right-20 top-1/2 -translate-y-1/2 glass rounded-2xl p-3">
+    <div class="text-[10px] tracking-[.2em] text-white/60 prompt mb-2">FIELD MAP</div>
+    <canvas id="minimap" width="180" height="180" class="rounded-xl"></canvas>
+    <div class="text-[10px] text-white/45 mt-2">จุดสว่าง = ตำแหน่งของคุณ</div>
+  </div>
+
+  <div class="absolute bottom-5 right-5 glass rounded-2xl p-3 flex items-center gap-3">
+    <div class="text-right">
+      <div class="text-[10px] tracking-[.18em] text-white/45 prompt">WALKING MODE</div>
+      <div id="modeText" class="text-xs text-emerald-100">เดินสำรวจ</div>
+    </div>
+    <button id="runBtn" class="hud-btn active rounded-xl px-3 py-2 text-xs">วิ่ง</button>
+  </div>
+
+  <div class="absolute bottom-5 left-1/2 -translate-x-1/2 glass rounded-xl px-4 py-2 text-[11px] text-white/65 desktop-only">
+    <span class="text-white">W A S D</span> เคลื่อนที่ <span class="mx-2 text-white/25">·</span> <span class="text-white">เมาส์</span> มองรอบตัว <span class="mx-2 text-white/25">·</span> <span class="text-white">Shift</span> วิ่ง
+  </div>
+
+  <div id="mobileControls" class="hidden absolute bottom-6 left-5 right-5 flex items-end justify-between">
+    <div id="joystick" class="w-32 h-32 rounded-full border border-white/20 bg-black/20 backdrop-blur-sm relative">
+      <div class="absolute inset-0 flex items-center justify-center text-white/20 text-xs">MOVE</div>
+      <div id="stick" class="absolute w-12 h-12 rounded-full bg-emerald-100/70 border border-white/60 shadow-lg left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"></div>
+    </div>
+    <button id="mobileRun" class="hud-btn glass rounded-2xl w-16 h-16 text-xs">วิ่ง<br>RUN</button>
+  </div>
+
+  <div id="loading" class="absolute inset-0 z-50 flex items-center justify-center bg-[#07131b]">
+    <div class="text-center px-6">
+      <div class="display text-4xl text-white mb-3">อรุณ</div>
+      <div class="text-[10px] tracking-[.35em] text-emerald-200/60 prompt">A PROCEDURAL WORLD</div>
+      <div class="w-44 h-px bg-white/10 mt-7 mx-auto overflow-hidden"><div id="progress" class="h-full w-0 bg-emerald-200 transition-all duration-300"></div></div>
+      <div id="loadingText" class="text-xs text-white/45 mt-3">กำลังสร้างโลก...</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script>
+  (() => {
+    const mount = document.getElementById('game');
+    const isMobile = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
+    if (isMobile) document.getElementById('mobileControls').classList.remove('hidden');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9fc7c9);
+    scene.fog = new THREE.FogExp2(0x9fc7c9, 0.0024);
+
+    const camera = new THREE.PerspectiveCamera(68, innerWidth/innerHeight, 0.1, 900);
+    camera.position.set(0, 3.5, 8);
+
+    const renderer = new THREE.WebGLRenderer({antialias: !isMobile, powerPreference:'high-performance'});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = !isMobile;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    mount.appendChild(renderer.domElement);
+
+    const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+    const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+    const fract=x=>x-Math.floor(x);
+    function hash(x,z){return fract(Math.sin(x*127.1+z*311.7)*43758.5453);}
+    function noise(x,z){
+      const ix=Math.floor(x), iz=Math.floor(z), fx=fract(x), fz=fract(z);
+      const a=hash(ix,iz), b=hash(ix+1,iz), c=hash(ix,iz+1), d=hash(ix+1,iz+1);
+      const u=fx*fx*(3-2*fx), v=fz*fz*(3-2*fz);
+      return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v;
+    }
+    function fbm(x,z){
+      let v=0, amp=.55, freq=1;
+      for(let i=0;i<5;i++){v+=noise(x*freq,z*freq)*amp;freq*=2.05;amp*=.48;}
+      return v;
+    }
+    function heightAt(x,z){
+      const hills=(fbm(x*.012,z*.012)-.48)*34;
+      const detail=(fbm(x*.055+20,z*.055-10)-.5)*3.2;
+      const ridge=Math.max(0,1-Math.abs(x+z*.28-95)/42);
+      const lakeBasin=Math.max(0,1-Math.sqrt((x-48)**2+(z+28)**2)/43);
+      return hills+detail+ridge*ridge*24-lakeBasin*17;
+    }
+
+    function proceduralTexture(base, detail, size=512, repeat=12){
+      const c=document.createElement('canvas');c.width=c.height=size;
+      const ctx=c.getContext('2d'), img=ctx.createImageData(size,size);
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+        const n=(noise(x*.045,y*.045)-.5)*detail+(noise(x*.012+33,y*.012+9)-.5)*detail*.8;
+        const i=(y*size+x)*4;
+        img.data[i]=clamp(base[0]+n,0,255);
+        img.data[i+1]=clamp(base[1]+n,0,255);
+        img.data[i+2]=clamp(base[2]+n,0,255);
+        img.data[i+3]=255;
+      }
+      ctx.putImageData(img,0,0);
+      // Fine grain and subtle fibers, generated locally.
+      ctx.globalAlpha=.12;
+      for(let i=0;i<9000;i++){
+        const x=Math.random()*size,y=Math.random()*size;
+        ctx.fillStyle=Math.random()>.5?'#ffffff':'#17221c';
+        ctx.fillRect(x,y,1+Math.random()*2,1);
+      }
+      const tex=new THREE.CanvasTexture(c);
+      tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(repeat,repeat);
+      tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+      tex.encoding=THREE.sRGBEncoding;
+      return tex;
+    }
+    const groundMap=proceduralTexture([91,112,76],38);
+    const bumpMap=proceduralTexture([128,128,128],105);
+    const rockMap=proceduralTexture([116,119,112],34,256,5);
+    const groundMat=new THREE.MeshStandardMaterial({map:groundMap,bumpMap:bumpMap,bumpScale:.16,roughness:.96,metalness:0});
+    const rockMat=new THREE.MeshStandardMaterial({map:rockMap,bumpMap:bumpMap,bumpScale:.11,roughness:.9});
+
+    // Procedural terrain mesh.
+    const worldSize=420, seg=180, positions=[], uvs=[], indices=[];
+    for(let iz=0;iz<=seg;iz++) for(let ix=0;ix<=seg;ix++){
+      const x=(ix/seg-.5)*worldSize, z=(iz/seg-.5)*worldSize;
+      positions.push(x,heightAt(x,z),z); uvs.push(ix/seg*18,iz/seg*18);
+    }
+    for(let z=0;z<seg;z++)for(let x=0;x<seg;x++){
+      const a=z*(seg+1)+x,b=a+1,c=a+seg+1,d=c+1;
+      indices.push(a,c,b,b,c,d);
+    }
+    const terrainGeo=new THREE.BufferGeometry();
+    terrainGeo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    terrainGeo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    terrainGeo.setIndex(indices); terrainGeo.computeVertexNormals();
+    const terrain=new THREE.Mesh(terrainGeo,groundMat);
+    terrain.receiveShadow=true; scene.add(terrain);
+
+    // Lake in a natural low basin.
+    const waterGeo=new THREE.CircleGeometry(30,72);
+    waterGeo.rotateX(-Math.PI/2);
+    const waterMat=new THREE.MeshStandardMaterial({color:0x4b9da0,roughness:.22,metalness:.18,transparent:true,opacity:.88});
+    const water=new THREE.Mesh(waterGeo,waterMat);
+    water.position.set(48,-7.7,-28); water.receiveShadow=true; scene.add(water);
+
+    // Lighting and atmospheric sky.
+    const hemi=new THREE.HemisphereLight(0xcce9e7,0x394b32,1.15); scene.add(hemi);
+    const sun=new THREE.DirectionalLight(0xffe2b2,2.2);
+    sun.position.set(-90,140,65); sun.castShadow=true;
+    sun.shadow.mapSize.set(1024,1024);
+    sun.shadow.camera.left=-100;sun.shadow.camera.right=100;sun.shadow.camera.top=100;sun.shadow.camera.bottom=-100;
+    sun.shadow.bias=-.00025; scene.add(sun);
+
+    // Instanced forest: trunks and layered crowns.
+    const treeCount=isMobile?420:760;
+    const trunkGeo=new THREE.CylinderGeometry(.16,.25,2.5,6);
+    const crownGeo=new THREE.ConeGeometry(1.65,4.4,7);
+    const trunkMat=new THREE.MeshStandardMaterial({color:0x594632,roughness:1});
+    const crownMat=new THREE.MeshStandardMaterial({color:0x315c49,roughness:.92});
+    const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,treeCount);
+    const crowns=new THREE.InstancedMesh(crownGeo,crownMat,treeCount);
+    const dummy=new THREE.Object3D(); let planted=0;
+    for(let i=0;i<treeCount*2.5 && planted<treeCount;i++){
+      const x=(Math.random()-.5)*worldSize*.94,z=(Math.random()-.5)*worldSize*.94;
+      const distLake=Math.hypot(x-48,z+28);
+      if(distLake<39 || Math.hypot(x,z)<13) continue;
+      const y=heightAt(x,z);
+      if(y < -5 || y>34) continue;
+      const scale=.65+Math.random()*.85;
+      dummy.position.set(x,y+1.2*scale,z); dummy.scale.set(scale,scale,scale); dummy.rotation.y=Math.random()*Math.PI*2; dummy.updateMatrix();
+      trunks.setMatrixAt(planted,dummy.matrix);
+      dummy.position.y=y+3.6*scale; dummy.scale.set(scale,scale,scale); dummy.updateMatrix();
+      crowns.setMatrixAt(planted,dummy.matrix); planted++;
+    }
+    trunks.count=crowns.count=planted; trunks.castShadow=crowns.castShadow=true;
+    trunks.receiveShadow=true; scene.add(trunks,crowns);
+
+    // Rocks scattered on slopes.
+    const rockGeo=new THREE.DodecahedronGeometry(1,1);
+    const rocks=new THREE.InstancedMesh(rockGeo,rockMat,isMobile?90:160);
+    for(let i=0;i<rocks.count;i++){
+      const x=(Math.random()-.5)*worldSize*.9,z=(Math.random()-.5)*worldSize*.9;
+      const y=heightAt(x,z),s=.35+Math.random()*1.2;
+      dummy.position.set(x,y+s*.35,z);dummy.scale.set(s,s*.7,s*.85);dummy.rotation.set(Math.random(),Math.random()*3,Math.random());dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix);
+    }
+    rocks.castShadow=true;rocks.receiveShadow=true;scene.add(rocks);
+
+    // A small stylized explorer avatar.
+    const player=new THREE.Group();
+    const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.8,4,8),new THREE.MeshStandardMaterial({color:0xd7e8d8,roughness:.72}));
+    body.position.y=1.05; body.castShadow=true; player.add(body);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,12),new THREE.MeshStandardMaterial({color:0xc58e6c,roughness:.8}));
+    head.position.y=1.85;head.castShadow=true;player.add(head);
+    const pack=new THREE.Mesh(new THREE.BoxGeometry(.48,.58,.25),new THREE.MeshStandardMaterial({color:0xc17b48,roughness:.9}));
+    pack.position.set(0,1.1,.42);pack.castShadow=true;player.add(pack);
+    scene.add(player);
+    player.position.set(0,heightAt(0,0),0);
+
+    let yaw=0,pitch=-.16,velocity=0,isRunning=true,day=true,showMap=false;
+    const keys={};
+    addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
+    addEventListener('keyup',e=>keys[e.code]=false);
+    let dragging=false,lastX=0,lastY=0;
+    renderer.domElement.addEventListener('click',()=>{if(!isMobile && document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.();});
+    document.addEventListener('pointerlockchange',()=>{});
+    document.addEventListener('mousemove',e=>{
+      if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0024;pitch=clamp(pitch-e.movementY*.0018,-.85,.35);}
+      else if(dragging){yaw-=(e.clientX-lastX)*.004;pitch=clamp(pitch-(e.clientY-lastY)*.003,-.85,.35);lastX=e.clientX;lastY=e.clientY;}
+    });
+    renderer.domElement.addEventListener('pointerdown',e=>{if(isMobile)return;dragging=true;lastX=e.clientX;lastY=e.clientY;});
+    addEventListener('pointerup',()=>dragging=false);
+
+    // Touch joystick + swipe camera.
+    const joystick=document.getElementById('joystick'),stick=document.getElementById('stick');
+    let joy={x:0,y:0},joyId=null,lookId=null,lookX=0;
+    if(isMobile){
+      joystick.addEventListener('pointerdown',e=>{joyId=e.pointerId;joystick.setPointerCapture(e.pointerId);updateJoy(e);});
+      joystick.addEventListener('pointermove',e=>{if(e.pointerId===joyId)updateJoy(e);});
+      const endJoy=e=>{if(e.pointerId===joyId){joy={x:0,y:0};joyId=null;stick.style.transform='translate(-50%,-50%)';}};
+      joystick.addEventListener('pointerup',endJoy);joystick.addEventListener('pointercancel',endJoy);
+      renderer.domElement.addEventListener('pointerdown',e=>{lookId=e.pointerId;lookX=e.clientX;});
+      renderer.domElement.addEventListener('pointermove',e=>{if(lookId===e.pointerId){yaw-=(e.clientX-lookX)*.006;lookX=e.clientX;}});
+      renderer.domElement.addEventListener('pointerup',e=>{if(lookId===e.pointerId)lookId=null;});
+      document.getElementById('mobileRun').addEventListener('pointerdown',()=>isRunning=true);
+      document.getElementById('mobileRun').addEventListener('pointerup',()=>isRunning=false);
+    }
+    function updateJoy(e){
+      const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+      let dx=e.clientX-cx,dy=e.clientY-cy,lim=39,l=Math.hypot(dx,dy);
+      if(l>lim){dx=dx/l*lim;dy=dy/l*lim;}
+      joy={x:dx/lim,y:dy/lim};stick.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+    }
+
+    document.getElementById('runBtn').addEventListener('click',()=>{
+      isRunning=!isRunning;document.getElementById('runBtn').classList.toggle('active',isRunning);
+      document.getElementById('runBtn').textContent=isRunning?'วิ่ง':'เดิน';document.getElementById('modeText').textContent=isRunning?'เดินสำรวจ · วิ่งได้':'เดินช้า ๆ';
+    });
+    document.getElementById('sunBtn').addEventListener('click',toggleDay);
+    function toggleDay(){
+      day=!day;
+      sun.intensity=day?2.2:.28;hemi.intensity=day?1.15:.32;
+      sun.color.set(day?0xffe2b2:0x8ba9ff);
+      scene.background.set(day?0x9fc7c9:0x101b35);scene.fog.color.set(day?0x9fc7c9:0x101b35);
+      scene.fog.density=day?.0024:.0032;waterMat.color.set(day?0x4b9da0:0x233e70);
+      document.getElementById('weatherIcon').textContent=day?'☀':'☾';
+      document.getElementById('weatherText').textContent=day?'อากาศแจ่มใส':'ค่ำคืนสงบ';
+    }
+    document.getElementById('mapBtn').addEventListener('click',()=>{
+      showMap=!showMap;document.getElementById('mapPanel').classList.toggle('hidden',!showMap);
+    });
+    document.getElementById('soundBtn').addEventListener('click',e=>{
+      e.currentTarget.classList.toggle('active');
+      // Audio is intentionally optional; no sound starts without a user gesture.
+    });
+
+    const mini=document.getElementById('minimap'),mctx=mini.getContext('2d');
+    function drawMap(){
+      mctx.fillStyle='#233d35';mctx.fillRect(0,0,180,180);
+      for(let i=0;i<1000;i++){
+        const x=Math.random()*180,y=Math.random()*180;
+        mctx.fillStyle=`rgba(130,160,105,${Math.random()*.18})`;mctx.fillRect(x,y,2,2);
+      }
+      mctx.fillStyle='#438f9a';mctx.beginPath();mctx.arc(112,78,18,0,Math.PI*2);mctx.fill();
+      const px=90+player.position.x/worldSize*180,pz=90+player.position.z/worldSize*180;
+      mctx.fillStyle='#d7f5df';mctx.beginPath();mctx.arc(px,pz,4,0,Math.PI*2);mctx.fill();
+      mctx.strokeStyle='#d7f5df';mctx.beginPath();mctx.moveTo(px,pz);mctx.lineTo(px-Math.sin(yaw)*10,pz-Math.cos(yaw)*10);mctx.stroke();
+    }
+
+    const clockEl=document.getElementById('clock'),coordsEl=document.getElementById('coords');
+    const clockStart=8.5; let elapsed=0;
+    const clockText=hours=>{const h=Math.floor(hours)%24,m=Math.floor((hours%1)*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');};
+    const clock=new THREE.Clock();
+    function animate(){
+      requestAnimationFrame(animate);
+      const dt=Math.min(clock.getDelta(),.04);elapsed+=dt;
+      const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;
+      const strafe=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
+      const running=isRunning||keys.ShiftLeft||keys.ShiftRight;
+      const speed=running?11:5.5;
+      const len=Math.hypot(forward,strafe);
+      if(len>.05){
+        const f=forward/Math.max(1,len),s=strafe/Math.max(1,len);
+        const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*speed*dt;
+        const dz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*speed*dt;
+        player.position.x=clamp(player.position.x+dx,-worldSize/2+5,worldSize/2-5);
+        player.position.z=clamp(player.position.z+dz,-worldSize/2+5,worldSize/2-5);
+        player.rotation.y=Math.atan2(dx,dz);
+      }
+      const ground=heightAt(player.position.x,player.position.z);
+      player.position.y+=(ground-player.position.y)*Math.min(1,dt*10);
+      player.position.y+=len>.05?Math.sin(elapsed*13)*.045:0;
+      const target=new THREE.Vector3(player.position.x,player.position.y+2.4,player.position.z);
+      const distance=isMobile?8.5:7.5;
+      const camX=target.x+Math.sin(yaw)*Math.cos(pitch)*distance;
+      const camY=target.y+Math.sin(-pitch)*distance+1.1;
+      const camZ=target.z+Math.cos(yaw)*Math.cos(pitch)*distance;
+      camera.position.lerp(new THREE.Vector3(camX,camY,camZ),1-Math.exp(-dt*6));
+      camera.lookAt(target.x,target.y+.25,target.z);
+      water.position.y=-7.7+Math.sin(elapsed*.7)*.12;
+      clockEl.textContent=clockText(clockStart+elapsed*.018);
+      coordsEl.textContent=`X ${Math.round(player.position.x)} / Z ${Math.round(player.position.z)}`;
+      if(showMap && Math.floor(elapsed*2)%2===0)drawMap();
+      renderer.render(scene,camera);
+    }
+    function resize(){
+      camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.5:2));
+    }
+    addEventListener('resize',resize);
+    document.getElementById('progress').style.width='100%';
+    document.getElementById('loadingText').textContent='พร้อมออกสำรวจแล้ว';
+    setTimeout(()=>{const l=document.getElementById('loading');l.style.opacity='0';setTimeout(()=>l.remove(),550);},450);
+    animate();
+  })();
+  </script>
+</body>
+</html>
